@@ -1,0 +1,39 @@
+name: Build Android APK
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with Buildozer
+        uses: ArtemSBulgakov/buildozer-action@v1
+        id: buildozer
+        with:
+          command: buildozer android debug
+          buildozer_version: stable
+          spec: |
+            [app]
+            title = Battery Alarm
+            package.name = batteryalarm
+            package.domain = org.myapps
+            source.dir = .
+            source.include_exts = py,png,jpg,kv,atlas,wav,mp3
+            version = 0.1
+            requirements = python3,kivy,pyjnius
+            orientation = portrait
+            fullscreen = 0
+            android.permissions = WAKE_LOCK, READ_EXTERNAL_STORAGE, WRITE_EXTERNAL_STORAGE, READ_MEDIA_AUDIO, POST_NOTIFICATIONS, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+            android.api = 33
+            android.minapi = 21
+            android.accept_sdk_license = True
+            [buildozer]
+            log_level = 2
+            warn_on_root = 0
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BatteryAlarm-APK
+          path: ${{ steps.buildozer.outputs.filename }}
