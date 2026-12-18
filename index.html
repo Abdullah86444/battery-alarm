@@ -12,7 +12,6 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Battery Alarm">
-  <link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://w3.org' viewBox='0 0 512 512'><rect width='512' height='512' rx='110' fill='%230f172a'/><rect x='156' y='110' width='200' height='310' rx='32' fill='none' stroke='%234ade80' stroke-width='28'/><rect x='216' y='74' width='80' height='36' rx='10' fill='%234ade80'/><rect x='184' y='210' width='144' height='182' rx='16' fill='%2322c55e'/><path d='M268 155 L218 265 H258 L242 355 L302 240 H260 Z' fill='%23ffffff'/></svg>">
 
   <style>
     * {
@@ -32,15 +31,14 @@
       box-shadow: 0 15px 35px rgba(0,0,0,0.6); border: 1px solid #334155;
     }
     .top-bar {
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; gap: 8px;
     }
-    h2 { margin: 0; color: #38bdf8; font-size: 20px; text-align: left; }
-    .lang-btn {
+    h2 { margin: 0; color: #38bdf8; font-size: 19px; text-align: left; }
+    .lang-select {
       background: #334155; color: #f8fafc; border: 1px solid #475569;
-      padding: 6px 12px; border-radius: 10px; font-size: 13px; font-weight: bold;
-      cursor: pointer; transition: 0.2s;
+      padding: 6px 10px; border-radius: 10px; font-size: 13px; font-weight: bold;
+      cursor: pointer; outline: none;
     }
-    .lang-btn:active { transform: scale(0.95); }
     .battery-box {
       background: #0f172a; padding: 22px; border-radius: 16px; margin: 15px 0;
       border: 1px solid #334155;
@@ -76,7 +74,10 @@
 <div class="card">
   <div class="top-bar">
     <h2 id="appTitle">🔋 Smart Battery Alarm</h2>
-    <button class="lang-btn" id="langToggle" onclick="toggleLanguage()">বাংলা</button>
+    <select id="langSelect" class="lang-select" aria-label="Select Language" onchange="changeLanguage(this.value)">
+      <option value="en" selected>🌐 English</option>
+      <option value="bn">🌐 বাংলা</option>
+    </select>
   </div>
 
   <!-- Android / Supported Browsers UI -->
@@ -93,7 +94,7 @@
   <!-- iPhone (iOS) & Unsupported Browser Fallback UI -->
   <div id="iosUI" class="ios-box">
     <div class="msg" id="iosNotice">
-      ⚠️ Your browser/device (iOS) blocks direct battery level access for privacy. Please set a <b>Timer in Minutes</b> below.
+      ⚠️ Your device (iOS) blocks direct battery level access for privacy. Please set a <b>Timer in Minutes</b> below.
     </div>
     <label for="timerMinutes" id="timerLabel">Ring Alarm After (Minutes)</label>
     <input type="number" id="timerMinutes" min="1" max="300" value="30">
@@ -151,13 +152,12 @@
 
   const langData = {
     en: {
-      toggleBtn: 'বাংলা',
       appTitle: '🔋 Smart Battery Alarm',
       loading: 'Loading battery info...',
       charging: '⚡ Charging',
       discharging: '🔌 Discharging / Unplugged',
       targetLabel: 'Target Battery Percentage (%)',
-      iosNotice: '⚠️ Your browser/device (iOS) blocks direct battery level access for privacy. Please set a <b>Timer in Minutes</b> below.',
+      iosNotice: '⚠️ Your device (iOS) blocks direct battery level access for privacy. Please set a <b>Timer in Minutes</b> below.',
       timerLabel: 'Ring Alarm After (Minutes)',
       startBtn: 'Start Alarm',
       stopBtn: 'Stop Alarm',
@@ -172,13 +172,12 @@
       mediaArtist: 'Background protection running'
     },
     bn: {
-      toggleBtn: 'English',
       appTitle: '🔋 স্মার্ট ব্যাটারি অ্যালার্ম',
       loading: 'ব্যাটারি তথ্য লোড হচ্ছে...',
       charging: '⚡ চার্জ হচ্ছে',
       discharging: '🔌 চার্জার খোলা আছে',
       targetLabel: 'কত পার্সেন্ট (%) হলে অ্যালার্ম বাজবে?',
-      iosNotice: '⚠️ আপনার ডিভাইস বা ব্রাউজার (iOS) নিরাপত্তার কারণে ব্যাটারি পার্সেন্টেজ দেখতে দেয় না। তাই নিচে <b>মিনিট সেট করে</b> অ্যালার্ম ব্যবহার করুন।',
+      iosNotice: '⚠️ আপনার ডিভাইস (iOS) নিরাপত্তার কারণে ব্যাটারি পার্সেন্টেজ দেখতে দেয় না। তাই নিচে <b>মিনিট সেট করে</b> অ্যালার্ম ব্যবহার করুন।',
       timerLabel: 'কত মিনিট পর অ্যালার্ম বাজবে?',
       startBtn: 'অ্যালার্ম চালু করুন',
       stopBtn: 'অ্যালার্ম বন্ধ করুন',
@@ -194,15 +193,14 @@
     }
   };
 
-  function toggleLanguage() {
-    currentLang = currentLang === 'en' ? 'bn' : 'en';
+  function changeLanguage(lang) {
+    currentLang = lang;
     applyLanguage();
   }
 
   function applyLanguage() {
     const t = langData[currentLang];
     document.documentElement.lang = currentLang;
-    document.getElementById('langToggle').innerText = t.toggleBtn;
     document.getElementById('appTitle').innerText = t.appTitle;
     document.getElementById('targetLabel').innerText = t.targetLabel;
     document.getElementById('iosNotice').innerHTML = t.iosNotice;
