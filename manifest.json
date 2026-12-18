@@ -1,0 +1,18 @@
+{
+  "name": "Smart Battery Alarm",
+  "short_name": "Battery Alarm",
+  "description": "Smart Battery Charge & Timer Alarm",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml;utf8,<svg xmlns='http://w3.org' viewBox='0 0 512 512'><rect width='512' height='512' rx='110' fill='%230f172a'/><rect x='156' y='110' width='200' height='310' rx='32' fill='none' stroke='%234ade80' stroke-width='28'/><rect x='216' y='74' width='80' height='36' rx='10' fill='%234ade80'/><rect x='184' y='210' width='144' height='182' rx='16' fill='%2322c55e'/><path d='M268 155 L218 265 H258 L242 355 L302 240 H260 Z' fill='%23ffffff'/></svg>",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
