@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Battery Alarm</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body {
+      margin: 0; padding: 20px; background: #0f172a; color: #f8fafc;
+      display: flex; justify-content: center; align-items: center; min-height: 100vh;
+    }
+    .card {
+      background: #1e293b; padding: 25px; border-radius: 16px;
+      width: 100%; max-width: 400px; text-align: center;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5); border: 1px solid #334155;
+    }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;
+    }
+    h2 { margin: 0; color: #38bdf8; font-size: 20px; text-align: left; }
+    .lang-btn {
+      background: #334155; color: #f8fafc; border: 1px solid #475569;
+      padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: bold;
+      cursor: pointer; transition: 0.2s;
+    }
+    .lang-btn:hover { background: #475569; }
+    .battery-box {
+      background: #0f172a; padding: 20px; border-radius: 12px; margin: 15px 0;
+      border: 1px solid #334155;
+    }
+    .percent { font-size: 52px; font-weight: bold; color: #4ade80; line-height: 1.1; }
+    .status { font-size: 14px; color: #94a3b8; margin-top: 8px; }
+    label { display: block; margin: 15px 0 8px; font-size: 15px; color: #e2e8f0; }
+    input[type="number"] {
+      width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #475569;
+      font-size: 20px; font-weight: bold; text-align: center; background: #0f172a; color: #fff;
+    }
+    .btn {
+      width: 100%; padding: 15px; margin-top: 18px; border: none; border-radius: 10px;
+      font-size: 18px; font-weight: bold; cursor: pointer; transition: 0.2s;
+    }
+    .btn-start { background: #22c55e; color: #052e16; }
+    .btn-start:active { transform: scale(0.98); }
+    .btn-stop { background: #ef4444; color: #fff; display: none; }
+    .msg {
+      margin-top: 16px; font-size: 13px; color: #fbbf24; line-height: 1.5;
+      background: rgba(251, 191, 36, 0.1); padding: 12px; border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.25);
+    }
+    .ios-box { display: none; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <div class="top-bar">
+    <h2 id="appTitle">🔋 Smart Battery Alarm</h2>
+    <button class="lang-btn" id="langToggle" onclick="toggleLanguage()">বাংলা</button>
+  </div>
+
+  <!-- Android / Supported Browsers UI -->
+  <div id="androidUI">
+    <div class="battery-box">
+      <div class="percent" id="currentLevel">--%</div>
+      <div class="status" id="chargingStatus">Loading battery info...</div>
+    </div>
+
+    <label for="targetPercent" id="targetLabel">Target Battery Percentage (%)</label>
+    <input type="number" id="targetPercent" min="1" max="100" value="90">
+  </div>
+
+  <!-- iPhone (iOS) & Unsupported Browser Fallback UI -->
+  <div id="iosUI" class="ios-box">
+    <div class="msg" id="iosNotice">
+      ⚠️ Your browser/device (iOS) blocks direct battery level access for privacy. Please set a <b>Timer in Minutes</b> below.
+    </div>
+    <label for="timerMinutes" id="timerLabel">Ring Alarm After (Minutes)</label>
+    <input type="number" id="timerMinutes" min="1" max="300" value="30">
+  </div>
+
+  <button class="btn btn-start" id="startBtn" onclick="startAlarmSystem()">Start Alarm</button>
+  <button class="btn btn-stop" id="stopBtn" onclick="stopAlarmSystem()">Stop Alarm</button>
+
+  <div class="msg" id="infoMsg">
+    💡 Once started, the alarm stays active in the background even if your screen is locked or turned off.
+  </div>
+</div>
+
+<!-- Dual Audio Players -->
+<audio id="silentAudio" loop playsinline></audio>
+<audio id="ringtoneAudio" loop playsinline></audio>
+
+<script>
+  let currentLang = 'en';
+  let isActive = false;
+  let isRinging = false;
+  let wakeLock = null;
+  let backupInterval = null;
+  let vibrateInterval = null;
+  let iosEndTime = null;
+  let batteryRef = null;
+  let batteryInitPromise = null;
+  let useBatteryMode = typeof navigator !== 'undefined' && 'getBattery' in navigator;
+  let activeTargetVal = 90;
+  let activeMinsVal = 30;
+
+  const langData = {
+    en: {
+      toggleBtn: 'বাংলা',
+      appTitle: '🔋 Smart Battery Alarm',
+      loading: 'Loading battery info...',
+      charging: '⚡ Charging',
+      discharging: '🔌 Discharging / Unplugged',
+      targetLabel: 'Target Battery Percentage (%)',
+      iosNotice: '⚠️ Your browser/device (iOS) blocks direct battery level access for privacy. Please set a <b>Timer in Minutes</b> below.',
+      timerLabel: 'Ring Alarm After (Minutes)',
+      startBtn: 'Start Alarm',
+      stopBtn: 'Stop Alarm',
+      defaultMsg: '💡 Once started, the alarm stays active in the background even if your screen is locked or turned off.',
+      activeAndroidMsg: (t) => `✅ Alarm Active! Will ring at ${t}%. You can lock your screen now.`,
+      activeIosMsg: (m) => `✅ Timer Active! Alarm will ring in ${m} minute(s) even with screen locked.`,
+      ringingMsg: '🚨 Target Reached! Press the red Stop Alarm button below to silence.',
+      stoppedMsg: '🛑 Alarm stopped.',
+      permAlert: 'Please allow audio permission in your browser and tap Start Alarm again.',
+      mediaTitle: 'Battery Alarm Active',
+      mediaArtist: 'Background protection running'
+    },
+    bn: {
+      toggleBtn: 'English',
+      appTitle: '🔋 স্মার্ট ব্যাটারি অ্যালার্ম',
+      loading: 'ব্যাটারি তথ্য লোড হচ্ছে...',
+      charging: '⚡ চার্জ হচ্ছে',
+      discharging: '🔌 চার্জার খোলা আছে',
+      targetLabel: 'কত পার্সেন্ট (%) হলে অ্যালার্ম বাজবে?',
+      iosNotice: '⚠️ আপনার ডিভাইস বা ব্রাউজার (iOS) নিরাপত্তার কারণে ব্যাটারি পার্সেন্টেজ দেখতে দেয় না। তাই নিচে <b>মিনিট সেট করে</b> অ্যালার্ম ব্যবহার করুন।',
+      timerLabel: 'কত মিনিট পর অ্যালার্ম বাজবে?',
+      startBtn: 'অ্যালার্ম চালু করুন',
+      stopBtn: 'অ্যালার্ম বন্ধ করুন',
+      defaultMsg: '💡 বাটনে চাপ দিয়ে অ্যালার্ম চালু করলে ফোনের স্ক্রিন লক বা অফ থাকলেও ব্যাকগ্রাউন্ডে সচল থাকবে।',
+      activeAndroidMsg: (t) => `✅ অ্যালার্ম সচল! চার্জ ${t}% হলেই বাজবে। এখন ফোনের স্ক্রিন লক করতে পারেন।`,
+      activeIosMsg: (m) => `✅ টাইমার সচল! ঠিক ${m} মিনিট পর লক স্ক্রিনেও অ্যালার্ম বাজবে।`,
+      ringingMsg: '🚨 সময়/চার্জ পূর্ণ হয়েছে! অ্যালার্ম বন্ধ করতে নিচের লাল বাটনে চাপুন।',
+      stoppedMsg: '🛑 অ্যালার্ম বন্ধ করা হয়েছে।',
+      permAlert: 'অনুগ্রহ করে ব্রাউজারের সাউন্ড পারমিশন দিন এবং আবার বাটনে চাপুন।',
+      mediaTitle: 'ব্যাটারি অ্যালার্ম সচল আছে',
+      mediaArtist: 'লক স্ক্রিনেও অ্যালার্ম কাজ করবে'
+    }
+  };
+
+  function toggleLanguage() {
+    currentLang = currentLang === 'en' ? 'bn' : 'en';
+    applyLanguage();
+  }
+
+  function applyLanguage() {
+    const t = langData[currentLang];
+    document.documentElement.lang = currentLang;
+    document.getElementById('langToggle').innerText = t.toggleBtn;
+    document.getElementById('appTitle').innerText = t.appTitle;
+    document.getElementById('targetLabel').innerText = t.targetLabel;
+    document.getElementById('iosNotice').innerHTML = t.iosNotice;
+    document.getElementById('timerLabel').innerText = t.timerLabel;
+    document.getElementById('startBtn').innerText = t.startBtn;
+    document.getElementById('stopBtn').innerText = t.stopBtn;
+
+    if (batteryRef) {
+      document.getElementById('chargingStatus').innerText =
+        batteryRef.charging ? t.charging : t.discharging;
+    }
+
+    if (isRinging) {
+      document.getElementById('infoMsg').innerText = t.ringingMsg;
+    } else if (isActive) {
+      document.getElementById('infoMsg').innerText = useBatteryMode
+        ? t.activeAndroidMsg(activeTargetVal)
+        : t.activeIosMsg(activeMinsVal);
+    } else {
+      document.getElementById('infoMsg').innerText = t.defaultMsg;
+    }
+  }
+
+  function createAudioBlobUrl(isAlarm) {
+    const sampleRate = 8000;
+    const durationSec = isAlarm ? 1 : 2;
+    const numSamples = sampleRate * durationSec;
+    const buffer = new ArrayBuffer(44 + numSamples);
+    const view = new DataView(buffer);
+
+    const writeString = (offset, str) => {
+      for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+    };
+
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + numSamples, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate, true);
+    view.setUint16(32, 1, true);
+    view.setUint16(34, 8, true);
+    writeString(36, 'data');
+    view.setUint32(40, numSamples, true);
+
+    for (let i = 0; i < numSamples; i++) {
+      if (!isAlarm) {
+        // Ultra-minimal pulse so OS never kills audio as dead silence
+        view.setUint8(44 + i, i % 100 === 0 ? 129 : 128);
+      } else {
+        const t = i / sampleRate;
+        const beepOn = (t < 0.35) || (t > 0.5 && t < 0.85);
+        if (beepOn) {
+          const freq = t < 0.5 ? 950 : 1200;
+          const val = Math.sin(2 * Math.PI * freq * t) > 0 ? 250 : 5;
+          view.setUint8(44 + i, val);
+        } else {
+          view.setUint8(44 + i, 128);
+        }
+      }
+    }
+
+    return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
+  }
+
+  const silentAudio = document.getElementById('silentAudio');
+  const ringtoneAudio = document.getElementById('ringtoneAudio');
+  silentAudio.src = createAudioBlobUrl(false);
+  ringtoneAudio.src = createAudioBlobUrl(true);
+
+  function switchToTimerFallback() {
+    useBatteryMode = false;
+    document.getElementById('androidUI').style.display = 'none';
+    document.getElementById('iosUI').style.display = 'block';
+  }
+
+  function evaluateCondition() {
+    if (!isActive || isRinging) return;
+
+    if (useBatteryMode && batteryRef) {
+      const level = Math.round(batteryRef.level * 100);
+      document.getElementById('currentLevel').innerText = level + '%';
+      if (level >= activeTargetVal) {
+        triggerAlarm();
+      }
+    } else if (!useBatteryMode && iosEndTime) {
+      if (Date.now() >= iosEndTime) {
+        triggerAlarm();
+      }
+    }
+  }
+
+  silentAudio.addEventListener('timeupdate', evaluateCondition);
+
+  function initBatteryMonitor() {
+    if (batteryInitPromise) return batteryInitPromise;
+    batteryInitPromise = (async () => {
+      try {
+        batteryRef = await navigator.getBattery();
+        const updateBatteryUI = () => {
+          const t = langData[currentLang];
+          const level = Math.round(batteryRef.level * 100);
+          document.getElementById('currentLevel').innerText = level + '%';
+          document.getElementById('chargingStatus').innerText =
+            batteryRef.charging ? t.charging : t.discharging;
+          evaluateCondition();
+        };
+
+        updateBatteryUI();
+        batteryRef.addEventListener('levelchange', updateBatteryUI);
+        batteryRef.addEventListener('chargingchange', updateBatteryUI);
+      } catch (err) {
+        switchToTimerFallback();
+      }
+    })();
+    return batteryInitPromise;
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    applyLanguage();
+    if (useBatteryMode) {
+      initBatteryMonitor();
+    } else {
+      switchToTimerFallback();
+    }
+  });
+
+  async function startAlarmSystem() {
+    const t = langData[currentLang];
+
+    if (useBatteryMode && !batteryRef) {
+      await initBatteryMonitor();
+    }
+
+    // 1. Pre-unlock ringtone on direct user tap
+    ringtoneAudio.volume = 1.0;
+    try {
+      await ringtoneAudio.play();
+      ringtoneAudio.pause();
+      ringtoneAudio.currentTime = 0;
+    } catch (e) {}
+
+    // 2. Start silent background keep-alive audio
+    silentAudio.volume = 0.02;
+    try {
+      await silentAudio.play();
+    } catch (err) {
+      alert(t.permAlert);
+      return;
+    }
+
+    // 3. Safe MediaSession registration
+    if ('mediaSession' in navigator && typeof MediaMetadata !== 'undefined') {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: t.mediaTitle,
+          artist: t.mediaArtist
+        });
+        navigator.mediaSession.setActionHandler('pause', () => {
+          if (isActive && !isRinging) silentAudio.play().catch(() => {});
+        });
+      } catch (e) {}
+    }
+
+    requestWakeLock();
+
+    isActive = true;
+    isRinging = false;
+    document.getElementById('startBtn').style.display = 'none';
+    document.getElementById('stopBtn').style.display = 'block';
+
+    if (useBatteryMode && batteryRef) {
+      let target = parseInt(document.getElementById('targetPercent').value, 10);
+      if (isNaN(target)) target = 90;
+      target = Math.min(100, Math.max(1, target));
+      document.getElementById('targetPercent').value = target;
+      activeTargetVal = target;
+
+      document.getElementById('infoMsg').innerText = t.activeAndroidMsg(target);
+      evaluateCondition();
+    } else {
+      let mins = parseInt(document.getElementById('timerMinutes').value, 10);
+      if (isNaN(mins)) mins = 1;
+      mins = Math.max(1, mins);
+      document.getElementById('timerMinutes').value = mins;
+      activeMinsVal = mins;
+      iosEndTime = Date.now() + mins * 60 * 1000;
+
+      document.getElementById('infoMsg').innerText = t.activeIosMsg(mins);
+    }
+
+    clearInterval(backupInterval);
+    backupInterval = setInterval(evaluateCondition, 2000);
+  }
+
+  function triggerAlarm() {
+    if (isRinging) return;
+    isRinging = true;
+
+    try { silentAudio.pause(); } catch (e) {}
+    ringtoneAudio.currentTime = 0;
+    ringtoneAudio.volume = 1.0;
+    ringtoneAudio.play().catch(() => {});
+
+    document.getElementById('infoMsg').innerText = langData[currentLang].ringingMsg;
+
+    if ('vibrate' in navigator) {
+      try {
+        navigator.vibrate([600, 300, 600, 300, 600]);
+        clearInterval(vibrateInterval);
+        vibrateInterval = setInterval(() => {
+          try { navigator.vibrate([600, 300, 600]); } catch (e) {}
+        }, 2000);
+      } catch (e) {}
+    }
+  }
+
+  function stopAlarmSystem() {
+    isActive = false;
+    isRinging = false;
+    clearInterval(backupInterval);
+    clearInterval(vibrateInterval);
+
+    try {
+      silentAudio.pause();
+      silentAudio.currentTime = 0;
+      ringtoneAudio.pause();
+      ringtoneAudio.currentTime = 0;
+    } catch (e) {}
+
+    if (wakeLock) {
+      wakeLock.release().catch(() => {});
+      wakeLock = null;
+    }
+
+    document.getElementById('startBtn').style.display = 'block';
+    document.getElementById('stopBtn').style.display = 'none';
+    document.getElementById('infoMsg').innerText = langData[currentLang].stoppedMsg;
+  }
+
+  async function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+      } catch (e) {}
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (isActive && document.visibilityState === 'visible') {
+      requestWakeLock();
+      evaluateCondition();
+    }
+  });
+</script>
+
+</body>
+</html>
